@@ -3,6 +3,7 @@
 #
 #   neon-worker                      interactive Neon session
 #   neon-worker "task text"          opens on that prompt, stays interactive
+#   neon-worker -p "prompt"          one-shot non-interactive print mode
 #   neon-worker -c | --continue      resume the most recent conversation
 #   neon-worker -r <id>              resume a specific conversation by ID
 #   neon-worker -- [agy flags...]    pass raw flags directly to agy
@@ -26,6 +27,7 @@ usage() {
 Usage:
   neon-worker                      Start an interactive Gemini Neon session
   neon-worker "task text"          Open interactively on an initial prompt (-i)
+  neon-worker -p "prompt"          Run a single prompt non-interactively (-p)
   neon-worker -c | --continue      Continue the most recent conversation
   neon-worker -r <id>              Resume a previous conversation by ID
   neon-worker -- [agy args...]     Pass raw arguments straight through to agy
@@ -108,7 +110,7 @@ case "$neon_mode" in
     ;;
 esac
 
-# Resolve model + effort safely: agy rejects --model gemini-4-neon-high --effort xhigh.
+# Resolve model + effort safely: agy rejects --effort on effort-suffixed ids and display labels.
 neon_model="${NEON_MODEL:-}"
 neon_effort="${NEON_EFFORT:-}"
 extra_effort=()
@@ -123,14 +125,23 @@ if [[ -n "$neon_effort" ]]; then
   esac
   if [[ -z "$neon_model" ]]; then
     neon_model="gemini-4-neon-${neon_effort}"
-  elif [[ "$neon_model" =~ -(low|medium|high|xhigh)$ ]]; then
-    model_suffix="${BASH_REMATCH[1]}"
-    if [[ "$model_suffix" != "$neon_effort" ]]; then
-      printf 'neon-worker: NEON_MODEL=%q conflicts with NEON_EFFORT=%q (set only one, or match the suffix)\n' "$neon_model" "$neon_effort" >&2
-      exit 2
-    fi
   else
-    extra_effort=(--effort "$neon_effort")
+    model_lower="$(printf '%s' "$neon_model" | tr '[:upper:]' '[:lower:]')"
+    model_suffix=""
+    case "$model_lower" in
+      *-low|*" (low)") model_suffix="low" ;;
+      *-medium|*" (medium)") model_suffix="medium" ;;
+      *-high|*" (high)") model_suffix="high" ;;
+      *-xhigh|*" (xhigh)") model_suffix="xhigh" ;;
+    esac
+    if [[ -n "$model_suffix" ]]; then
+      if [[ "$model_suffix" != "$neon_effort" ]]; then
+        printf 'neon-worker: NEON_MODEL=%q conflicts with NEON_EFFORT=%q (set only one, or match the level)\n' "$neon_model" "$neon_effort" >&2
+        exit 2
+      fi
+    else
+      extra_effort=(--effort "$neon_effort")
+    fi
   fi
 fi
 
@@ -164,7 +175,7 @@ case "$1" in
     shift
     exec "$client" "${args[@]}" "$@"
     ;;
-  -c|--continue|-r|--resume|--conversation)
+  -c|--continue|-r|--resume|--conversation|-p|--print|--prompt|-i|--prompt-interactive)
     exec "$client" "${args[@]}" "$@"
     ;;
   *)

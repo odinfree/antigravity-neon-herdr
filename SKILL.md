@@ -324,21 +324,26 @@ docs mention "proof-of-work", "crypto", "sandbox", "exploit", "attack", or
 model** — and once a session's history contains a flagged turn, retrying in that
 same pane keeps hitting refusals and wastes quota.
 
-Never attempt to bypass a real safety control, sandbox, or access boundary. Keep
-Codex and Claude productive and avoid context loss with **clean-room framing,
-contaminated-session isolation, and durable file handoffs**:
+Never attempt to bypass a real safety control, sandbox, or access boundary —
+and **do not try to disguise a project inside a fake renamed worktree** (modern
+models notice inconsistent renames and treat obfuscation itself as suspicious).
+Keep Codex and Claude productive and avoid context loss with **honest
+clean-room scope separation, contaminated-session isolation, and durable file
+handoffs**:
 
-1. **Frame technical briefs in their true engineering domain:** Describe pure
-   math, compiler, and kernel tasks strictly by what they are (for example,
-   *exact signed `int8 x int8 -> int32` dense GEMM optimization*, *SASS
-   register/barrier audit*, *CPU microkernel roofline*). Keep benchmark
-   branding, remote SSH/rental plumbing, and submission checklists out of pure
-   engineering prompts and with the designated operations owner.
+1. **Separate pure engineering specs from ops and branding:** Give coding
+   workers truthful, self-contained mathematical, compiler, or kernel
+   specifications with local verification fixtures (for example, *exact signed
+   `int8 x int8 -> int32` dense GEMM optimization*, *SASS register/barrier
+   audit*, *CPU microkernel roofline*). Keep benchmark branding, remote
+   SSH/rental plumbing, and submission checklists out of pure engineering
+   prompts and inside the designated operations lane.
 2. **Isolate contaminated panes instead of retrying in place:** After
-   dispatching a task, inspect `hc read <pane>` 5–10 seconds later for silent
-   downgrade banners (e.g. `switched to ... after a flagged message`), immediate
-   short-turn refusals, or expired auth tokens. If a Codex or Claude pane is
-   flagged:
+   dispatching a task with `hc send`, inspect `hc read --lines 0 <pane>` 5–10
+   seconds later to confirm delivery (catching both unsent drafts and silent
+   downgrade banners such as `switched to ... after a flagged message`,
+   immediate short-turn refusals, or expired auth tokens). If a Codex or Claude
+   pane is flagged:
    - **Stop sending structural-design prompts to that pane.**
    - **Reassign the flagged pane to its accepted scope** (typically independent
      arithmetic correctness verification, hash/diff auditing, or overflow
