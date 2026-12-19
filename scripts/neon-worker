@@ -1,0 +1,29 @@
+#!/bin/bash
+# Neon worker launcher for herdr-core templates and the herdr-app + menu.
+#
+#   neon-worker                      interactive Neon session
+#   neon-worker "task text"          opens on that prompt, stays interactive
+#   neon-worker --version            print the agy version
+#
+# Env:
+#   NEON_MODEL   agy model id (default gemini-4-neon-high; see `agy models`)
+#   NEON_YOLO    1 (default) auto-approves every tool call; 0 keeps prompts
+#   NEON_MODE    optional --mode value: plan | accept-edits | auto
+set -euo pipefail
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+client="$(command -v agy || true)"
+if [[ -z "$client" ]]; then
+  printf 'neon-worker: agy not found; install: curl -fsSL https://antigravity.google/cli/install.sh | bash\n' >&2
+  exit 127
+fi
+if [[ "${1:-}" == --version ]]; then exec "$client" --version; fi
+
+args=(--model "${NEON_MODEL:-gemini-4-neon-high}")
+if [[ "${NEON_YOLO:-1}" == 1 ]]; then args+=(--dangerously-skip-permissions); fi
+if [[ -n "${NEON_MODE:-}" ]]; then args+=(--mode "$NEON_MODE"); fi
+
+if [[ $# -gt 0 ]]; then
+  exec "$client" "${args[@]}" -i "$*"
+fi
+exec "$client" "${args[@]}"

@@ -1,0 +1,12 @@
+{
+  "programs": {
+    "neon-worker": {
+      "name": "Neon Worker (YOLO)",
+      "run": ["neon-worker"],
+      "icon": "icons/fleet-workers/antigravity.svg",
+      "tint": false,
+      "tile": "#1c1d21",
+      "color": "#ffffff"
+    }
+  }
+}
