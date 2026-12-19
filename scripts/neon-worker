@@ -1,38 +1,145 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Neon worker launcher for herdr-core templates and the herdr-app + menu.
 #
 #   neon-worker                      interactive Neon session
 #   neon-worker "task text"          opens on that prompt, stays interactive
+#   neon-worker -c | --continue      resume the most recent conversation
+#   neon-worker -r <id>              resume a specific conversation by ID
+#   neon-worker -- [agy flags...]    pass raw flags directly to agy
 #   neon-worker --version            print the agy version
-#   neon-worker --help               print this usage summary
+#   neon-worker --help               print usage
 #
 # Env:
 #   NEON_MODEL       agy model id (default gemini-4-neon-high; see `agy models`)
-#   NEON_EFFORT      optional --effort value: none | low | medium | high | xhigh | max
+#   NEON_EFFORT      thinking level: low | medium | high | xhigh (maps default
+#                    model to gemini-4-neon-<level> to avoid agy --model/--effort conflicts)
 #   NEON_YOLO        1 (default) auto-approves every tool call; 0 keeps prompts
 #   NEON_MODE        optional --mode value: plan | accept-edits | auto
-#   NEON_SANDBOX     1 enables --sandbox; 0 (default) leaves it off
-#   NEON_KEYRING_FIX 1 (default on Linux when desktop bus exists) unsets SSH_*
-#                    and sets XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS so agy
-#                    can read the local desktop keyring when launched over SSH;
-#                    set 0 to disable.
+#   NEON_SANDBOX     1 enables --sandbox (OS containment); 0 (default) off
+#   NEON_KEYRING_FIX 1 (default on Linux when /run/user/$UID/bus exists) unsets
+#                    SSH_* and sets XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS
+#                    so agy can read the local desktop keyring over SSH; 0 disables.
 set -euo pipefail
-export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
 
-if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
-  exit 0
-fi
+usage() {
+  cat <<'EOF'
+Usage:
+  neon-worker                      Start an interactive Gemini Neon session
+  neon-worker "task text"          Open interactively on an initial prompt (-i)
+  neon-worker -c | --continue      Continue the most recent conversation
+  neon-worker -r <id>              Resume a previous conversation by ID
+  neon-worker -- [agy args...]     Pass raw arguments straight through to agy
+  neon-worker --version            Print the installed agy version
+  neon-worker --help               Show this help
+
+Environment variables:
+  NEON_MODEL        Model id from `agy models` (default: gemini-4-neon-high)
+  NEON_EFFORT       Thinking level (low|medium|high|xhigh); when NEON_MODEL is
+                    unset, selects gemini-4-neon-<level> cleanly
+  NEON_YOLO         1 (default) adds --dangerously-skip-permissions; 0 keeps prompts
+  NEON_MODE         Optional execution mode: plan | accept-edits | auto
+  NEON_SANDBOX      1 adds --sandbox; 0 (default) leaves sandbox unchanged
+  NEON_KEYRING_FIX  1 (default on Linux when desktop bus exists) enables local
+                    keyring access over SSH; 0 disables
+EOF
+}
+
+case "${1:-}" in
+  -h|--help)
+    usage
+    exit 0
+    ;;
+esac
+
+# Append standard user/Homebrew bin dirs without overriding caller PATH precedence.
+for dir in "$HOME/.local/bin" "/opt/homebrew/bin" "/usr/local/bin"; do
+  case ":$PATH:" in
+    *":$dir:"*) ;;
+    *) PATH="$PATH:$dir" ;;
+  esac
+done
+export PATH
 
 client="$(command -v agy || true)"
 if [[ -z "$client" ]]; then
   printf 'neon-worker: agy not found; install: curl -fsSL https://antigravity.google/cli/install.sh | bash\n' >&2
   exit 127
 fi
-if [[ "${1:-}" == --version ]]; then exec "$client" --version; fi
+
+case "${1:-}" in
+  --version|-V)
+    exec "$client" --version
+    ;;
+esac
+
+neon_yolo="${NEON_YOLO:-1}"
+case "$neon_yolo" in
+  0|1) ;;
+  *)
+    printf 'neon-worker: invalid NEON_YOLO=%q (expected 0 or 1)\n' "$neon_yolo" >&2
+    exit 2
+    ;;
+esac
+
+neon_sandbox="${NEON_SANDBOX:-0}"
+case "$neon_sandbox" in
+  0|1) ;;
+  *)
+    printf 'neon-worker: invalid NEON_SANDBOX=%q (expected 0 or 1)\n' "$neon_sandbox" >&2
+    exit 2
+    ;;
+esac
+
+neon_keyring_fix="${NEON_KEYRING_FIX:-1}"
+case "$neon_keyring_fix" in
+  0|1) ;;
+  *)
+    printf 'neon-worker: invalid NEON_KEYRING_FIX=%q (expected 0 or 1)\n' "$neon_keyring_fix" >&2
+    exit 2
+    ;;
+esac
+
+neon_mode="${NEON_MODE:-}"
+case "$neon_mode" in
+  ""|plan|accept-edits|auto) ;;
+  *)
+    printf 'neon-worker: invalid NEON_MODE=%q (expected plan, accept-edits, or auto)\n' "$neon_mode" >&2
+    exit 2
+    ;;
+esac
+
+# Resolve model + effort safely: agy rejects --model gemini-4-neon-high --effort xhigh.
+neon_model="${NEON_MODEL:-}"
+neon_effort="${NEON_EFFORT:-}"
+extra_effort=()
+
+if [[ -n "$neon_effort" ]]; then
+  case "$neon_effort" in
+    low|medium|high|xhigh) ;;
+    *)
+      printf 'neon-worker: invalid NEON_EFFORT=%q (expected low, medium, high, or xhigh)\n' "$neon_effort" >&2
+      exit 2
+      ;;
+  esac
+  if [[ -z "$neon_model" ]]; then
+    neon_model="gemini-4-neon-${neon_effort}"
+  elif [[ "$neon_model" =~ -(low|medium|high|xhigh)$ ]]; then
+    model_suffix="${BASH_REMATCH[1]}"
+    if [[ "$model_suffix" != "$neon_effort" ]]; then
+      printf 'neon-worker: NEON_MODEL=%q conflicts with NEON_EFFORT=%q (set only one, or match the suffix)\n' "$neon_model" "$neon_effort" >&2
+      exit 2
+    fi
+  else
+    extra_effort=(--effort "$neon_effort")
+  fi
+fi
+
+if [[ -z "$neon_model" ]]; then
+  neon_model="gemini-4-neon-high"
+fi
 
 # On Linux, agy ignores the desktop keyring if it detects an SSH session.
-if [[ "${NEON_KEYRING_FIX:-1}" == 1 && "$(uname -s)" == Linux ]]; then
+if [[ "$neon_keyring_fix" == 1 && "$(uname -s)" == Linux ]]; then
   uid="$(id -u)"
   bus="/run/user/${uid}/bus"
   if [[ -S "$bus" ]]; then
@@ -42,13 +149,25 @@ if [[ "${NEON_KEYRING_FIX:-1}" == 1 && "$(uname -s)" == Linux ]]; then
   fi
 fi
 
-args=(--model "${NEON_MODEL:-gemini-4-neon-high}")
-if [[ -n "${NEON_EFFORT:-}" ]]; then args+=(--effort "$NEON_EFFORT"); fi
-if [[ "${NEON_YOLO:-1}" == 1 ]]; then args+=(--dangerously-skip-permissions); fi
-if [[ -n "${NEON_MODE:-}" ]]; then args+=(--mode "$NEON_MODE"); fi
-if [[ "${NEON_SANDBOX:-0}" == 1 ]]; then args+=(--sandbox); fi
+args=(--model "$neon_model")
+if [[ ${#extra_effort[@]} -gt 0 ]]; then args+=("${extra_effort[@]}"); fi
+if [[ "$neon_yolo" == 1 ]]; then args+=(--dangerously-skip-permissions); fi
+if [[ "$neon_sandbox" == 1 ]]; then args+=(--sandbox); fi
+if [[ -n "$neon_mode" ]]; then args+=(--mode "$neon_mode"); fi
 
-if [[ $# -gt 0 ]]; then
-  exec "$client" "${args[@]}" -i "$*"
+if [[ $# -eq 0 ]]; then
+  exec "$client" "${args[@]}"
 fi
-exec "$client" "${args[@]}"
+
+case "$1" in
+  --)
+    shift
+    exec "$client" "${args[@]}" "$@"
+    ;;
+  -c|--continue|-r|--resume|--conversation)
+    exec "$client" "${args[@]}" "$@"
+    ;;
+  *)
+    exec "$client" "${args[@]}" -i "$*"
+    ;;
+esac
