@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run shellcheck
+        if: runner.os == 'Linux'
         run: shellcheck scripts/neon-worker tests/test_setup.sh
       - name: Run offline verification suite
         run: bash tests/test_setup.sh
