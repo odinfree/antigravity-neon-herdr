@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run shellcheck
+        if: runner.os == 'Linux'
+        run: shellcheck scripts/neon-worker tests/test_setup.sh
+      - name: Run offline verification suite
+        run: bash tests/test_setup.sh

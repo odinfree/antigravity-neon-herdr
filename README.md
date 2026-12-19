@@ -1,8 +1,13 @@
 # antigravity-neon-herdr
 
-An agent skill for running Google's **Gemini Neon** (Antigravity CLI, `agy`) as a persistent coding worker inside **herdr-core** (`hc`) and the **herdr-app** window.
+[![CI](https://github.com/odinfree/antigravity-neon-herdr/actions/workflows/ci.yml/badge.svg)](https://github.com/odinfree/antigravity-neon-herdr/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-Read [SKILL.md](SKILL.md). It covers: eligible Antigravity plans, installing and signing in to `agy`, exact Neon model ids and `--effort` rules, permission modes, keeping a Neon session alive with `hc run --bg --keep` (and `--outlive-parent`), driving it with `hc send` / `hc wait` / `hc read`, a `neon-worker` launcher and `hc` template, the herdr-app `programs.json` entry, agent-to-agent hand-off, **multi-provider fleet steering (keeping Codex & Claude productive without false-positive fallbacks or context loss)**, and gotchas.
+An open-source agent skill for running Google's **Gemini 4 Neon** (Antigravity CLI, `agy`) as a persistent coding worker and multi-provider fleet coordinator inside **herdr-core** (`hc`) and the **herdr-app** window.
+
+Read **[SKILL.md](SKILL.md)** — including **[Section 6: Steering Codex & Claude workers without false-positive fallbacks or context loss](SKILL.md#6-steering-codex--claude-workers-without-false-positive-fallbacks-or-context-loss)** for clean-room framing, flagged-pane isolation, and zero-context-loss file handoffs when automated safety classifiers false-positive on legitimate low-level or benchmark engineering.
+
+It also covers: eligible Antigravity plans, installing and signing in to `agy`, exact Neon model ids and `--effort` rules, permission modes, keeping a Neon session alive with `hc run --bg --keep` (and `--outlive-parent`), driving it with `hc send` / `hc wait` / `hc read`, a `neon-worker` launcher and `hc` template, the herdr-app `programs.json` entry, agent-to-agent hand-off, and gotchas.
 
 ## Install as a skill
 
@@ -17,7 +22,7 @@ git clone https://github.com/odinfree/antigravity-neon-herdr ~/.codex/skills/ant
 ## Install the worker pieces
 
 ```bash
-install -m 755 scripts/neon-worker ~/.local/bin/neon-worker
+mkdir -p ~/.local/bin && install -m 755 scripts/neon-worker ~/.local/bin/neon-worker
 mkdir -p ~/.config/herdr-core/templates && cp templates/neon-worker.md ~/.config/herdr-core/templates/
 # merge herdr-app/programs.snippet.json into ~/.config/herdr-app/programs.json
 hc run --bg --keep --name neon --cwd /path/to/repo neon-worker "your first task"
@@ -34,11 +39,12 @@ bash tests/test_setup.sh
 ## Layout
 
 ```
-SKILL.md                         the skill
+SKILL.md                         the skill (incl. Section 6 multi-provider steering)
 scripts/neon-worker              launcher: NEON_MODEL, NEON_EFFORT, NEON_YOLO, NEON_MODE, NEON_SANDBOX, NEON_KEYRING_FIX
 templates/neon-worker.md         herdr-core template -> hc run --bg --keep neon-worker "task"
 herdr-app/programs.snippet.json  + menu entry for herdr-app (uses built-in icons/antigravity.svg)
 tests/test_setup.sh              offline unit & static checks (+ isolated hc template test if hc is installed)
+.github/workflows/ci.yml         Linux + macOS CI (shellcheck + tests/test_setup.sh)
 ```
 
 Apache-2.0.
