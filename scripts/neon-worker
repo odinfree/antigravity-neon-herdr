@@ -4,13 +4,25 @@
 #   neon-worker                      interactive Neon session
 #   neon-worker "task text"          opens on that prompt, stays interactive
 #   neon-worker --version            print the agy version
+#   neon-worker --help               print this usage summary
 #
 # Env:
-#   NEON_MODEL   agy model id (default gemini-4-neon-high; see `agy models`)
-#   NEON_YOLO    1 (default) auto-approves every tool call; 0 keeps prompts
-#   NEON_MODE    optional --mode value: plan | accept-edits | auto
+#   NEON_MODEL       agy model id (default gemini-4-neon-high; see `agy models`)
+#   NEON_EFFORT      optional --effort value: none | low | medium | high | xhigh | max
+#   NEON_YOLO        1 (default) auto-approves every tool call; 0 keeps prompts
+#   NEON_MODE        optional --mode value: plan | accept-edits | auto
+#   NEON_SANDBOX     1 enables --sandbox; 0 (default) leaves it off
+#   NEON_KEYRING_FIX 1 (default on Linux when desktop bus exists) unsets SSH_*
+#                    and sets XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS so agy
+#                    can read the local desktop keyring when launched over SSH;
+#                    set 0 to disable.
 set -euo pipefail
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+fi
 
 client="$(command -v agy || true)"
 if [[ -z "$client" ]]; then
@@ -19,9 +31,22 @@ if [[ -z "$client" ]]; then
 fi
 if [[ "${1:-}" == --version ]]; then exec "$client" --version; fi
 
+# On Linux, agy ignores the desktop keyring if it detects an SSH session.
+if [[ "${NEON_KEYRING_FIX:-1}" == 1 && "$(uname -s)" == Linux ]]; then
+  uid="$(id -u)"
+  bus="/run/user/${uid}/bus"
+  if [[ -S "$bus" ]]; then
+    unset SSH_CONNECTION SSH_CLIENT SSH_TTY
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${uid}}"
+    export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${bus}}"
+  fi
+fi
+
 args=(--model "${NEON_MODEL:-gemini-4-neon-high}")
+if [[ -n "${NEON_EFFORT:-}" ]]; then args+=(--effort "$NEON_EFFORT"); fi
 if [[ "${NEON_YOLO:-1}" == 1 ]]; then args+=(--dangerously-skip-permissions); fi
 if [[ -n "${NEON_MODE:-}" ]]; then args+=(--mode "$NEON_MODE"); fi
+if [[ "${NEON_SANDBOX:-0}" == 1 ]]; then args+=(--sandbox); fi
 
 if [[ $# -gt 0 ]]; then
   exec "$client" "${args[@]}" -i "$*"
