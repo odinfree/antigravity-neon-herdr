@@ -361,6 +361,22 @@ handoffs**:
    Claude, and Neon workers across machines via `hc send`, `hc read`, and
    `hc wait` without single-provider classifier stalls.
 
+Example coordinator loop from a Neon pane:
+
+```bash
+# 1. Dispatch a clean, self-contained spec pointing to disk state
+hc send worker-1 "Read handoffs/SPEC.md and ./tests/local_fixture.py. Optimize the kernel, verify locally, and write results + hashes to REPORT.md."
+
+# 2. Confirm delivery and check for silent downgrade / refusal 8 seconds later
+sleep 8
+hc read --lines 0 worker-1
+
+# 3. If worker-1 shows a flag/downgrade banner, rotate to a fresh clean pane off disk
+hc send worker-1 "Only run independent diff/hash verification on REPORT.md."
+hc run --bg --keep --name worker-2 --cwd /path/to/clean-spec -- <worker-cmd>
+hc send worker-2 "Continue from handoffs/SPEC.md and REPORT.md; run ./tests/local_fixture.py before editing."
+```
+
 ## 7. Gotchas
 
 - **Always use `--bg` on `hc run` for agents.** Without it, `hc run` blocks and
